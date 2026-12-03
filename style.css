@@ -143,7 +143,11 @@ main.has-fab{padding-bottom:96px}
 .sttro{position:absolute;left:100%;top:4px;margin-left:4px;display:inline-flex}
 .stdet{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;min-height:16px}
 /* Home-screen app (iPhone): fill the whole screen and keep text clear of the status-bar fade */
+/* iPhone home-screen app: iOS only draws the app down to ~48pt above the real bottom edge
+   (the home-bar area below is never drawn). Keep everything inside the drawn area, skip the
+   extra home-bar padding, and colour the undrawn strip like the menu bar so it blends in. */
 @media (display-mode: standalone) {
-  body.full { --st: calc(env(safe-area-inset-top) + 26px); --sb: max(calc(env(safe-area-inset-bottom) - 12px), 10px); background: var(--card); }
-  body.full #phone { position: fixed; top: 0; left: 0; right: 0; margin: 0 auto; height: 100lvh; }
+  html, body.full { background: var(--card); }
+  body.full { --st: calc(env(safe-area-inset-top) + 26px); --sb: 6px; }
+  body.full #phone { position: fixed; top: 0; left: 0; right: 0; margin: 0 auto; height: 100%; }
 }
