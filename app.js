@@ -350,6 +350,22 @@ function vMore() {
 const isTyping = () => { const a = document.activeElement; return !!(a && $('phone').contains(a) && !a.closest('#dlg') && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !['checkbox', 'file', 'button', 'submit'].includes(a.type)))); };
 let pendingRender = false;
 document.addEventListener('focusout', () => setTimeout(() => { if (pendingRender && !isTyping()) { pendingRender = false; render(); } }, 0));
+/* One-time data fix (runs once, then marks itself done in the config):
+   removes the duplicate Erling Haaland / Leo Østigård entries created by the old
+   "built-in players come back" glitch, and fills in two missing countries. */
+let fixesChecked = false;
+function oneTimeFixes() {
+  if (fixesChecked || !S.ready || !S.signedIn) return; fixesChecked = true;
+  if (S.config.dataFix1) return;
+  const list = (S.config.otherPlayers || []).map(p => ({ ...p })); let changed = false;
+  const merge = (extra, keep) => {
+    const e = list.find(p => p.name === extra && !p.country), k = list.find(p => p.name === keep);
+    if (e && k) { k.aliases = [...new Set([...(k.aliases || []), extra])]; list.splice(list.indexOf(e), 1); changed = true; }
+  };
+  merge('Erling Haaland', 'Erling Braut Haaland'); merge('Leo Østigård', 'Leo Skiri Østigård');
+  ['Álvaro Morata', 'Dani Carvajal'].forEach(n => { const p = list.find(x => x.name === n); if (p && !p.country) { p.country = 'Spain'; changed = true; } });
+  B.saveConfig(changed ? { otherPlayers: list, dataFix1: true } : { dataFix1: true }).then(() => changed && render()).catch(e => console.warn('Data fix skipped', e));
+}
 function render() {
   if (isTyping() && S.signedIn && S.ready) { pendingRender = true; return; }
   pendingRender = false;
@@ -363,6 +379,7 @@ function render() {
   if (!S.ready) { main.innerHTML = B.loadError ? `<div class="card empty-st stack" style="align-items:center"><strong style="color:var(--ink)">Couldn't load your league</strong><span>${esc(B.loadError)}</span><button class="btn pri" data-act="retryLoad">Try again</button></div>` : '<div class="card empty-st">Loading your league…</div>'; }
   else { const v = { lfc: vLfc, other: vOther, history: vHistory, squad: vSquad, more: vMore }[tab](); const y = main.scrollTop; rendering = true; main.innerHTML = v; main.scrollTop = y; setTimeout(() => { rendering = false; }, 50); reanchorMenu(); }
   renderFab();
+  oneTimeFixes();
   if (tab === 'history') fitFavs();
   setTimeout(checkNewReveals, 0);
   document.querySelectorAll('#nav button').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
