@@ -144,6 +144,6 @@ main.has-fab{padding-bottom:96px}
 .stdet{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;min-height:16px}
 /* Home-screen app (iPhone): fill the whole screen and keep text clear of the status-bar fade */
 @media (display-mode: standalone) {
-  body.full { --st: calc(env(safe-area-inset-top) + 26px); --sb: max(env(safe-area-inset-bottom), 10px); }
-  body.full #phone { position: fixed; top: 0; bottom: 0; left: 0; right: 0; margin: 0 auto; height: auto; }
+  body.full { --st: calc(env(safe-area-inset-top) + 26px); --sb: max(calc(env(safe-area-inset-bottom) - 12px), 10px); background: var(--card); }
+  body.full #phone { position: fixed; top: 0; left: 0; right: 0; margin: 0 auto; height: 100lvh; }
 }

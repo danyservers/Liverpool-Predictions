@@ -800,7 +800,14 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { hideMenu()
 
 /* ---------- layout ---------- */
 function fit() {
-  if (!B.frame) { document.body.classList.add('full'); return; }
+  if (!B.frame) {
+    document.body.classList.add('full');
+    // iPhone home-screen app: iOS reports a viewport that is one status bar too short,
+    // so use the real screen height to fill the screen to the bottom edge.
+    const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+    if (standalone) $('phone').style.height = Math.max(screen.height, innerHeight) + 'px';
+    return;
+  }
   const full = innerWidth <= 500;
   document.body.classList.toggle('full', full);
   $('phone').style.transform = full ? '' : `scale(${Math.min(1, (innerHeight - 40) / 896, (innerWidth - 40) / 414)})`;
