@@ -322,7 +322,7 @@ function pickStats() {
       uniquePicks(p.scorers, m.gameType).forEach(n => {
         const key = canon(n, m.gameType), name = findPlayer(n, m.gameType)?.name || n;
         const e = per[k][key] || (per[k][key] = { name, picks: 0, pts: 0 }); e.picks++; e.pts += pts[n] || 0;
-        const t = both[key] || (both[key] = { name, picks: 0, dany: 0, isa: 0 }); t.picks++; t[k]++;
+        const t = both[key] || (both[key] = { name, picks: 0, pts: 0, dany: 0, isa: 0 }); t.picks++; t[k]++; t.pts += pts[n] || 0;
       });
     });
   });
@@ -356,17 +356,18 @@ function vPicks() {
     return `<section class="card stbox"><h2 class="sttitle">${title}</h2><div class="stgrid pk">${half('dany')}<div class="stdiv"></div>${half('isa')}</div></section>`;
   };
   const most = o => bestOf(o, (a, b) => a.picks - b.picks);
-  const least = o => bestOf(o, (a, b) => b.picks - a.picks);
-  const worst = o => bestOf(o, (a, b) => b.pts - a.pts);
+  const one = (title, sub, g, detail) => `<section class="card stbox"><h2 class="sttitle">${title}</h2>${sub ? `<div class="xs mut" style="text-align:center;font-style:italic">${sub}</div>` : ''}<div class="sthalf" style="flex:1">${namesEl(g, 24)}<div class="xs mut stdet">${g.length ? detail(g[0]) : '&nbsp;'}</div></div></section>`;
   const tot = bestOf(both, (a, b) => a.picks - b.picks);
-  const totBox = `<section class="card stbox"><h2 class="sttitle">Most picked by both of us</h2><div class="sthalf" style="flex:1">${namesEl(tot, 24)}<div class="xs mut stdet">${tot.length ? `${times(tot[0].picks)} · Dany ${tot[0].dany} · Isa ${tot[0].isa}` : '&nbsp;'}</div></div></section>`;
+  const bestPop = bestOf(both, (a, b) => (a.picks + a.pts) - (b.picks + b.pts));    // most picks + most points together
+  const worstPop = bestOf(both, (a, b) => (a.picks - a.pts) - (b.picks - b.pts));   // most picks + fewest points together
+  const pp = e => `${e.picks} pick${e.picks === 1 ? '' : 's'} · ${e.pts} pts`;
   return `<div class="stwrap">
-    ${box('Most picked player', most, e => times(e.picks))}
-    ${box('Least picked player', least, e => times(e.picks))}
-    ${box('Fewest points from a pick', worst, (e, g) => g.length > 1 ? `${e.pts} pts · ${g.length} players` : `${e.pts} pts from ${times(e.picks)}`)}
-    ${totBox}
+    ${one('Most picked by both of us', '', tot, e => `${times(e.picks)} · Dany ${e.dany} · Isa ${e.isa}`)}
+    ${box('Most picked player each', most, e => times(e.picks))}
+    ${one('Best popular pick', '', bestPop, pp)}
+    ${one('Worst popular pick', '', worstPop, pp)}
   </div>
-  <div class="row" style="justify-content:space-between"><span class="note">${played} revealed match${played === 1 ? '' : 'es'} counted</span>${helpBtn('Most / least picked = how many times each of you has picked a player as a goalscorer. Least picked only counts players picked at least once. Fewest points = the player (picked at least once) who has given you the fewest points; when several players are tied, all of them are shown. Most picked by both = both of you added together. Follows the tab you picked in Standings.')}</div>`;
+  <div class="row" style="justify-content:space-between"><span class="note">${played} revealed match${played === 1 ? '' : 'es'} counted</span>${helpBtn('Most picked by both = how many times a player has been picked as a goalscorer, both of you added together. Most picked player each = the player each of you has picked most. Best popular pick = the player with the most picks and most points together (times picked + points, both of you added). Worst popular pick = the player with the most picks and fewest points together (times picked − points). If players are tied, all are shown. Follows the tab you picked in Standings.')}</div>`;
 }
 function vHighscores(inTabs) {
   const { out, played } = stats();
