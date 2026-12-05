@@ -29,7 +29,7 @@ function defaultView() { try { return localStorage.getItem('lfcDefaultView') || 
 let tab = defaultView();
 let drafts = {};
 const rdrafts = {}, openCards = {}, showBet = {};
-let otherFilter = 'all', mgrSearch = '', standView = 'table', standTab = 'current', standSeason = null;
+let otherFilter = 'all', mgrSearch = '', standView = 'table', standTab = 'current', standSeason = null, statsTab = 'high', picksReady = false, picksLoading = false;
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s || '').trim().replace(/\s+/g, ' ');
@@ -303,8 +303,74 @@ function stats() {
   return { out, played: list.length };
 }
 function vStats() {
-  const { out, played } = stats();
   const back = `<button class="btn ghost" style="align-self:flex-start;margin-left:-10px" data-act="backStand"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M15 6l-6 6 6 6"/></svg>Standings</button>`;
+  const tabs = `<div class="seg"><button data-act="statsTab" data-k="high" aria-pressed="${statsTab === 'high'}">Highscores</button><button data-act="statsTab" data-k="picks" aria-pressed="${statsTab === 'picks'}">Picks</button></div>`;
+  return `<div class="row" style="justify-content:space-between;gap:12px">${back}<div style="flex:1;max-width:250px">${tabs}</div></div>` + (statsTab === 'high' ? vHighscores(true) : vPicks());
+}
+async function ensurePicks() {
+  if (picksReady || picksLoading) return; picksLoading = true;
+  try { await B.loadPredictionsMany(S.matches.filter(m => m.calculated).map(m => m.id)); picksReady = true; } catch (e) { console.warn(e); toast('Could not load all picks'); }
+  picksLoading = false; render();
+}
+function pickStats() {
+  const list = S.matches.filter(standFilter), per = { dany: {}, isa: {} }, both = {};
+  list.forEach(m => {
+    const s = m.summary || {};
+    ['dany', 'isa'].forEach(k => {
+      const p = S.preds[m.id]?.[k]; if (!p) return;
+      const pts = splitBreakdown(s[k + 'Breakdown']).per;
+      uniquePicks(p.scorers, m.gameType).forEach(n => {
+        const key = canon(n, m.gameType), name = findPlayer(n, m.gameType)?.name || n;
+        const e = per[k][key] || (per[k][key] = { name, picks: 0, pts: 0 }); e.picks++; e.pts += pts[n] || 0;
+        const t = both[key] || (both[key] = { name, picks: 0, dany: 0, isa: 0 }); t.picks++; t[k]++;
+      });
+    });
+  });
+  return { per, both, played: list.length };
+}
+function bestOf(obj, better) {   // all entries that tie for the best value
+  const arr = Object.values(obj); if (!arr.length) return [];
+  let best = [arr[0]];
+  arr.slice(1).forEach(x => { const c = better(x, best[0]); if (c > 0) best = [x]; else if (c === 0) best.push(x); });
+  return best.sort((a, b) => a.name.localeCompare(b.name));
+}
+function namesEl(g, max = 19) {   // every tied name is shown; fitPickNames() shrinks the font until all fit
+  const n = g.map(x => esc(lastName(x.name)).replace(/ /g, '&nbsp;'));
+  const txt = !n.length ? '–' : n.length === 2 ? `${n[0]} &amp; ${n[1]}` : n.join(', ');
+  return `<div class="stnames"><div class="stnin" data-max="${max}"><span>${txt}</span></div></div>`;
+}
+function fitPickNames() {
+  document.querySelectorAll('.stnin').forEach(box => {
+    const sp = box.firstElementChild; let f = +box.dataset.max;
+    sp.style.fontSize = f + 'px';
+    while (f > 8 && (sp.offsetHeight > box.clientHeight || sp.scrollWidth > box.clientWidth)) { f -= 0.5; sp.style.fontSize = f + 'px'; }
+  });
+}
+function vPicks() {
+  if (!picksReady) { ensurePicks(); return '<div class="card empty-st">Loading picks…</div>'; }
+  const { per, both, played } = pickStats();
+  if (!played) return '<div class="card empty-st">No revealed matches here yet.</div>';
+  const times = n => `${n} time${n === 1 ? '' : 's'}`;
+  const box = (title, pickFn, detail) => {
+    const half = k => { const g = pickFn(per[k]); return `<div class="sthalf"><div class="xs mut" style="font-weight:600">${NAMES[k]}</div>${namesEl(g)}<div class="xs mut stdet">${g.length ? detail(g[0], g) : '&nbsp;'}</div></div>`; };
+    return `<section class="card stbox"><h2 class="sttitle">${title}</h2><div class="stgrid pk">${half('dany')}<div class="stdiv"></div>${half('isa')}</div></section>`;
+  };
+  const most = o => bestOf(o, (a, b) => a.picks - b.picks);
+  const least = o => bestOf(o, (a, b) => b.picks - a.picks);
+  const worst = o => bestOf(o, (a, b) => b.pts - a.pts);
+  const tot = bestOf(both, (a, b) => a.picks - b.picks);
+  const totBox = `<section class="card stbox"><h2 class="sttitle">Most picked by both of us</h2><div class="sthalf" style="flex:1">${namesEl(tot, 24)}<div class="xs mut stdet">${tot.length ? `${times(tot[0].picks)} · Dany ${tot[0].dany} · Isa ${tot[0].isa}` : '&nbsp;'}</div></div></section>`;
+  return `<div class="stwrap">
+    ${box('Most picked player', most, e => times(e.picks))}
+    ${box('Least picked player', least, e => times(e.picks))}
+    ${box('Fewest points from a pick', worst, (e, g) => g.length > 1 ? `${e.pts} pts · ${g.length} players` : `${e.pts} pts from ${times(e.picks)}`)}
+    ${totBox}
+  </div>
+  <div class="row" style="justify-content:space-between"><span class="note">${played} revealed match${played === 1 ? '' : 'es'} counted</span>${helpBtn('Most / least picked = how many times each of you has picked a player as a goalscorer. Least picked only counts players picked at least once. Fewest points = the player (picked at least once) who has given you the fewest points; when several players are tied, all of them are shown. Most picked by both = both of you added together. Follows the tab you picked in Standings.')}</div>`;
+}
+function vHighscores(inTabs) {
+  const { out, played } = stats();
+  const back = inTabs ? '' : `<button class="btn ghost" style="align-self:flex-start;margin-left:-10px" data-act="backStand"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M15 6l-6 6 6 6"/></svg>Standings</button>`;
   if (!played) return back + '<div class="card empty-st">No revealed matches here yet.</div>';
   const short = m => { const [a, b] = teams(m), [x, y] = resultScores(m); return `${esc(a.code)} ${esc(x)}–${esc(y)} ${esc(b.code)} · ${fmtDate(m.date).replace(/^\w+ /, '')}`; };
   const box = (title, val, detail) => {
@@ -381,7 +447,7 @@ function render() {
   else { const v = { lfc: vLfc, other: vOther, history: vHistory, squad: vSquad, more: vMore }[tab](); const y = main.scrollTop; rendering = true; main.innerHTML = v; main.scrollTop = y; setTimeout(() => { rendering = false; }, 50); reanchorMenu(); }
   renderFab();
   oneTimeFixes();
-  if (tab === 'history') fitFavs();
+  if (tab === 'history') { fitFavs(); fitPickNames(); }
   setTimeout(checkNewReveals, 0);
   document.querySelectorAll('#nav button').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (stack.length) redrawSheet();
@@ -408,6 +474,7 @@ function drawSheet() {
   const ov = $('sheetOv'); if (!stack.length) { ov.classList.remove('on'); return; }
   const r = stack[stack.length - 1]();
   $('sheet').innerHTML = `<div class="sh-h"><div class="grab"></div><div class="row"><div class="grow">${r.eb ? `<div class="eb mut">${r.eb}</div>` : ''}<h2>${r.title}</h2></div><button class="x" data-act="closeSheet" aria-label="Close">${ICON.x}</button></div></div><div class="sh-b" id="shb">${r.body}</div>`;
+  $('sheet').classList.toggle('tall', !!r.tall);
   ov.classList.add('on'); r.after && r.after();
 }
 function redrawSheet() {
@@ -420,7 +487,7 @@ function redrawSheet() {
 function picker({ title, items, current, allowCustom = true, onPick }) {
   let q = '';
   pushSheet(() => {
-    return { title, body: `<input class="fld" id="pq" placeholder="Search" value="${esc(q)}" autocomplete="off"><div class="plist" id="plist">${listHtml()}</div>`,
+    return { title, tall: true, body: `<input class="fld" id="pq" placeholder="Search" value="${esc(q)}" autocomplete="off"><div class="plist" id="plist">${listHtml()}</div>`,
       after: () => { const i = $('pq'); i.oninput = () => { q = i.value; $('plist').innerHTML = listHtml(); }; $('plist').onclick = e => { const b = e.target.closest('[data-pick]'); if (!b) return; popSheet(); onPick(b.dataset.pick); }; } };
   });
   function listHtml() {
@@ -667,6 +734,7 @@ $('phone').addEventListener('click', async e => {
     case 'retryLoad': t.disabled = true; t.textContent = 'Loading…'; await B.retry(); render(); break;
     case 'openHistory': standView = 'history'; $('main').scrollTop = 0; render(); break;
     case 'openStats': standView = 'stats'; $('main').scrollTop = 0; render(); break;
+    case 'statsTab': statsTab = t.dataset.k; render(); break;
     case 'pickStandSeason': {
       e.stopPropagation();
       showMenu(t, (S.config.seasons || []).map(se => ({ label: (se.id === curSeason() && standTab === 'current' ? '✓ ' : '') + se.name + (se.id === S.config.activeSeasonId ? ' (active)' : ''), fn: () => { standSeason = se.id; standTab = 'current'; render(); } })));
@@ -808,7 +876,7 @@ function fit() {
   document.body.classList.toggle('full', full);
   $('phone').style.transform = full ? '' : `scale(${Math.min(1, (innerHeight - 40) / 896, (innerWidth - 40) / 414)})`;
 }
-addEventListener('resize', fit); fit();
+addEventListener('resize', () => { fit(); fitPickNames(); }); fit();
 if (TEST) ['dany', 'isa'].forEach(k => { try { if (!localStorage.getItem('lfcSeen:' + k)) localStorage.setItem('lfcSeen:' + k, JSON.stringify(S.matches.filter(m => m.calculated).map(m => m.id))); } catch (e) {} });
 B.onChange = render;
 render();
@@ -819,6 +887,7 @@ render();
 const S = { config: defaultConfig(), matches: [], preds: {}, me: null, signedIn: false, ready: false };
 let app, auth, db, profile = null;
 let unsubConfig = null, unsubMatches = null;
+const fullyLoaded = new Set();   // revealed matches whose both bets are loaded
 const betSubs = new Map();   // matchId -> unsubscribe, for YOUR bet on each open match
 const configRef = () => doc(db, "config", "current");
 const changed = () => B.onChange && B.onChange();
@@ -906,6 +975,10 @@ const B = {
   },
   async updateMatch(matchId, patch) { await updateDoc(doc(db, "matches", matchId), { ...patch, updatedAt: serverTimestamp() }); },
   async loadPredictions(matchId) { const m = S.matches.find(x => x.id === matchId); if (m?.revealed) await fetchPredictions(matchId); },
+  async loadPredictionsMany(ids) {   // both bets of revealed matches, fetched once per session (for Stats → Picks)
+    const todo = ids.filter(id => !fullyLoaded.has(id) && S.matches.find(x => x.id === id)?.revealed);
+    for (let i = 0; i < todo.length; i += 8) await Promise.all(todo.slice(i, i + 8).map(id => fetchPredictions(id).then(() => fullyLoaded.add(id))));
+  },
   async reveal(matchId, actual, calcSummary) {
     const match = S.matches.find(m => m.id === matchId); if (!match) throw new Error("Match was not found.");
     const ref = doc(db, "matches", matchId);

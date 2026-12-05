@@ -151,3 +151,12 @@ main.has-fab{padding-bottom:96px}
   body.full { --st: calc(env(safe-area-inset-top) + 26px); --sb: 6px; }
   body.full #phone { position: fixed; top: 0; left: 0; right: 0; margin: 0 auto; height: 100%; }
 }
+/* search pop-ups: fixed tall height so results sit right under the search box, above the phone keyboard */
+.sheet.tall{height:92%}
+.sheet.tall .sh-b{flex:1}
+.stname{font-size:19px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.stgrid.pk{align-items:stretch}
+.stgrid.pk .sthalf,.stbox>.sthalf{justify-content:center;padding:2px 4px}
+.stnames{flex:1;position:relative;width:100%;min-height:26px}
+.stnin{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden}
+.stnin span{font-weight:700;line-height:1.2;max-width:100%}
